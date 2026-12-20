@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eigenaar | Yamiepasta</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&amp;display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+  <script defer src="/js/main.js"></script>
+  <script defer src="/js/account.js"></script>
+  <script defer src="/js/foto.js"></script>
+  <script defer src="/js/eigenaar.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">Yamie<span>Pastabar</span></div>
+    <nav aria-label="Account">
+      <span id="greeting"></span>
+      <button id="logout">Uitloggen</button>
+    </nav>
+  </header>
+  <main>
+    <div class="banner"><h1>Eigenaar</h1></div>
+    <div class="panel">
+      <div class="manage"><h2>Menu beheren</h2><button id="addDish">Gerecht toevoegen</button></div>
+      <div id="dishes"></div><output id="feedback" aria-live="polite"></output>
+      <dialog id="editor" aria-labelledby="editorTitle">
+        <form>
+          <h2 id="editorTitle">Gerecht toevoegen</h2>
+          <label>Naam<input name="dish" maxlength="80" required></label>
+          <label>Categorie<select name="category"><option value="pasta">Pasta</option><option value="drinken">Drinken</option></select></label>
+          <label>Prijs in euro<input name="price" inputmode="decimal" placeholder="12,50" required></label>
+          <label>Beschrijving<input name="description" maxlength="250"></label>
+          <label>Foto (optioneel)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+          <small>JPG, PNG of WebP tot 10 MB</small>
+          <img id="preview" alt="Voorbeeld van de foto" hidden>
+          <label hidden><input type="checkbox" name="removePhoto"> Foto verwijderen</label>
+          <label><input type="checkbox" name="active" checked> Zichtbaar op het menu</label>
+          <output role="alert"></output>
+          <button type="submit">Opslaan</button>
+          <button type="button" class="close" aria-label="Sluiten">&times;</button>
+        </form>
+      </dialog>
+      <h2>Personeel</h2>
+      <p>Maak een account voor de keuken of een bezorger.</p>
+      <button id="staff">Medewerker toevoegen</button>
+    </div>
+    <a href="/">Bekijk het menu</a>
+  </main>
+  <!-- Een rij in het beheeroverzicht -->
+  <template id="beheerRij">
+    <div class="dish">
+      <img alt="" width="128" height="128">
+      <div>
+        <h3></h3>
+        <p></p>
+      </div>
+      <button class="edit">Aanpassen</button>
+      <button class="toggle"></button>
+    </div>
+  </template>
+
+  <dialog id="staffDialog" aria-labelledby="staffTitle">
+    <form method="dialog" data-account="staff">
+      <h2 id="staffTitle">Medewerker toevoegen</h2>
+      <label>Naam<input name="name" autocomplete="name" maxlength="60" required></label>
+      <label>E-mailadres<input type="email" name="email" autocomplete="username" maxlength="254" required></label>
+      <label>Wachtwoord<input type="password" name="password" maxlength="256" autocomplete="new-password" minlength="12" required></label>
+      <small>Gebruik minstens 12 tekens.</small>
+      <label>Rol<select name="role"><option value="keuken">Keuken</option><option value="bezorger">Bezorger</option></select></label>
+      <output role="alert"></output>
+      <button type="submit">Account maken</button>
+      <button type="button" class="close" aria-label="Sluiten">&times;</button>
+    </form>
+  </dialog>
+</body>
+</html>

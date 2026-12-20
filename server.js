@@ -1,4 +1,4 @@
-﻿const http = require("node:http");
+const http = require("node:http");
 const { DatabaseSync } = require("node:sqlite");
 const { randomBytes, scrypt, timingSafeEqual, createHash } = require("node:crypto");
 const { promisify } = require("node:util");
@@ -22,38 +22,52 @@ const digest = value => createHash("sha256").update(value).digest("hex");
 const derive = (password, salt) => promisify(scrypt)(password, salt, 64,
   { N: 65536, r: 8, p: 2, maxmem: 96 * 1024 * 1024 });
 let setup = db.prepare("SELECT id FROM users WHERE role='eigenaar'").get() ? null : token();
+db.exec(`CREATE TABLE IF NOT EXISTS dishes (
+  id INTEGER PRIMARY KEY, category TEXT NOT NULL CHECK(category IN ('pasta','drinken')),
+  name TEXT NOT NULL, description TEXT NOT NULL, cents INTEGER NOT NULL CHECK(cents>=0),
+  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1))
+)`);
+db.exec("BEGIN IMMEDIATE");
+if (!db.prepare("PRAGMA table_info(dishes)").all().some(column => column.name === "photo")) {
+  db.exec("ALTER TABLE dishes ADD COLUMN photo BLOB; ALTER TABLE dishes ADD COLUMN photoKey TEXT");
+}
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS dish_photo ON dishes(photoKey)");
+if (!db.prepare("SELECT 1 FROM dishes LIMIT 1").get()) {
+  const insert = db.prepare("INSERT INTO dishes(category,name,description,cents) VALUES(?,?,?,?)");
+  insert.run("pasta","Pasta Carbonara","Spaghetti, spek, ei, pecorino en zwarte peper",1250);
+  insert.run("pasta","Pasta Pesto","Trofie, basilicum, pijnboompitten en Parmezaanse kaas",1150);
+  insert.run("pasta","Pasta Pomodoro","Spaghetti, tomaat, knoflook en verse basilicum",1050);
+  insert.run("drinken","Limonata","Citroenlimonade met munt en ijs",350);
+  insert.run("drinken","Aranciata","Bruisende sinaasappellimonade met ijs",350);
+  insert.run("drinken","IJsthee","Zwarte thee met perzik en ijs",300);
+}
+db.exec("COMMIT");
+
+// Alleen deze bestanden mogen bezoekers rechtstreeks openen.
 const files = new Map([
-  ["/", ["index.html","text/html"]], ["/index.html", ["index.html","text/html"]],
-  ["/style.css", ["style.css","text/css"]], ["/main.js", ["main.js","text/javascript"]],
-  ["/geen-foto.svg", ["geen-foto.svg","image/svg+xml"]]
+  ["/", ["html/index.html", "text/html"]],
+  ["/index.html", ["html/index.html", "text/html"]],
+  ["/css/style.css", ["css/style.css", "text/css"]],
+  ["/images/geen-foto.svg", ["images/geen-foto.svg", "image/svg+xml"]]
 ]);
 
+for (const script of ["main.js", "account.js", "menu.js", "foto.js", "eigenaar.js"]) {
+  files.set("/js/" + script, ["js/" + script, "text/javascript"]);
+}
+
+// Controleer de rol voordat we een HTML-bestand versturen.
 const screens = new Map([
-  ["/klant", "Ons menu"], ["/eigenaar", "Eigenaar"],
-  ["/keuken", "Keuken"], ["/bezorger", "Bezorger"]
+  ["/klant", "index.html"], ["/eigenaar", "eigenaar.html"],
+  ["/keuken", "keuken.html"], ["/bezorger", "bezorger.html"]
 ]);
 
 function showScreen(res, route, user) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   if (!user || route !== "/" + user.role) {
     res.statusCode = 403;
-    return res.end(`<!doctype html><html lang="nl"><meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Geen toegang</title><link rel="stylesheet" href="/style.css">
-      <main class="panel"><h2>Hier mag je niet komen.</h2><a href="/">Terug naar het menu</a></main></html>`);
+    return res.end(readFileSync(path.join(__dirname, "html", "geen-toegang.html")));
   }
-  let page = readFileSync(path.join(__dirname, "index.html"), "utf8")
-    .replace("<head>", '<head><base href="/">');
-  if (user.role !== "klant") {
-    const title = screens.get(route);
-    const content = user.role === "eigenaar"
-      ? '<h2>Personeel</h2><p>Maak een account voor de keuken of een bezorger.</p><button id="staff">Medewerker toevoegen</button>'
-      : user.role === "keuken" ? "Nog geen bestellingen." : "Nog geen bezorgingen.";
-    page = page.replace("Menu |", title + " |").replace(/<main>[\s\S]*?<\/main>/,
-      `<main><div class="banner"><h1>${title}</h1></div>
-       <div class="panel">${content}</div><a href="/">Bekijk het menu</a></main>`);
-  }
-  res.end(page);
+  res.end(readFileSync(path.join(__dirname, "html", screens.get(route))));
 }
 
 const server = http.createServer(async (req, res) => {
@@ -70,11 +84,25 @@ const server = http.createServer(async (req, res) => {
       res.setHeader("Content-Type", type + "; charset=utf-8");
       return res.end(readFileSync(path.join(__dirname, file)));
     }
+    if (route === "/api/menu" && req.method === "GET")
+      return send(200, db.prepare("SELECT category,name,description,cents,photoKey FROM dishes WHERE active=1 ORDER BY id").all());
     const key = digest(req.headers.cookie?.match(/(?:^|; *)yamie=([a-f0-9]{64})(?:;|$)/)?.[1] || "");
     db.prepare("DELETE FROM sessions WHERE expires <= ?").run(Date.now());
     const user = db.prepare("SELECT name,role FROM users JOIN sessions ON users.id=sessions.userId WHERE token=?").get(key);
-    if (req.method === "GET" && screens.has(route)) return showScreen(res, route, user);
+    const screen = route.replace(/\.html$/, "");
+    if (req.method === "GET" && screens.has(screen)) return showScreen(res, screen, user);
+    if (req.method === "GET" && /^\/foto\/[a-f0-9]{64}$/.test(route)) {
+      const row = db.prepare("SELECT photo FROM dishes WHERE photoKey=? AND (active=1 OR ?='eigenaar')")
+        .get(route.slice(6), user?.role || "");
+      if (!row) return send(404, "Foto niet gevonden.");
+      res.writeHead(200, {"Content-Type":"image/jpeg","X-Content-Type-Options":"nosniff"});
+      return res.end(row.photo);
+    }
     if (route === "/api/me" && req.method === "GET") return send(200, user || null);
+    if (route === "/api/dishes") {
+      if (user?.role !== "eigenaar") return send(403, "Hier mag je niet komen.");
+      if (req.method === "GET") return send(200, db.prepare("SELECT id,category,name,description,cents,active,photoKey FROM dishes ORDER BY category DESC,id").all());
+    }
     if (req.method !== "POST") return send(404, "Niet gevonden.");
     if (req.headers.origin !== "http://" + req.headers.host || req.headers["content-type"] !== "application/json")
       return send(403, "Hier mag je niet komen.");
@@ -91,9 +119,40 @@ const server = http.createServer(async (req, res) => {
     req.setEncoding("utf8");
     for await (const chunk of req) {
       body += chunk;
-      if (body.length > 4096) return send(413, "Te veel gegevens.");
+      if (body.length > (route === "/api/dishes" ? 2800000 : 4096)) return send(413, "Te veel gegevens.");
     }
     const data = JSON.parse(body) || {};
+    if (route === "/api/dishes") {
+      const {id, category, name, description, cents, active} = data;
+      if (typeof active !== "boolean" || (id !== undefined && !Number.isSafeInteger(id)))
+        return send(400, "Ongeldige gegevens.");
+      if (data.toggle === true) {
+        const change = db.prepare("UPDATE dishes SET active=? WHERE id=?").run(Number(active),id);
+        if (!change.changes) return send(404, "Gerecht niet gevonden.");
+      } else {
+        if (!["pasta","drinken"].includes(category) || typeof name !== "string" || !name.trim() ||
+            name.length > 80 || typeof description !== "string" || description.length > 250 ||
+            !Number.isSafeInteger(cents) || cents < 0 || cents > 999999)
+          return send(400, "Controleer de naam, categorie en prijs.");
+        const values = [category,name.trim(),description.trim(),cents,Number(active)];
+        const replacePhoto = data.photo !== undefined;
+        let photo = null;
+        if (replacePhoto && data.photo !== null) {
+          if (typeof data.photo !== "string") return send(400, "Ongeldige foto.");
+          photo = Buffer.from(data.photo,"base64");
+          if (photo.length < 20 || photo.length > 2000000 || photo.readUIntBE(0,3) !== 0xffd8ff ||
+              photo.readUInt16BE(photo.length-2) !== 0xffd9) return send(400, "Ongeldige foto.");
+        }
+        const photoKey = photo ? token() : null;
+        if (id === undefined) db.prepare("INSERT INTO dishes(category,name,description,cents,active,photo,photoKey) VALUES(?,?,?,?,?,?,?)")
+          .run(...values,photo,photoKey);
+        else if (!db.prepare(`UPDATE dishes SET category=?,name=?,description=?,cents=?,active=?,
+          photo=CASE WHEN ? THEN ? ELSE photo END, photoKey=CASE WHEN ? THEN ? ELSE photoKey END WHERE id=?`)
+          .run(...values,Number(replacePhoto),photo,Number(replacePhoto),photoKey,id).changes)
+          return send(404, "Gerecht niet gevonden.");
+      }
+      return send(200, null);
+    }
     const email = String(data.email || "").trim().toLowerCase();
     const name = String(data.name || "").trim();
     const password = data.password;

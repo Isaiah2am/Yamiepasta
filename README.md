@@ -6,7 +6,21 @@ Iedereen kan zonder account het menu bekijken. Bij elk gerecht en drankje zie je
 
 ## Lokaal starten
 
-Gebruik Node.js 24. Open de terminal in de projectmap en start de website met `node server.js`. Laat de terminal open en ga naar [het menu](http://127.0.0.1:3000/). Als je index.html rechtstreeks opent, werkt alleen het menu.
+Gebruik Node.js 24. Open de terminal in de projectmap en start de website met `node server.js`. Laat de terminal open en ga naar [het menu](http://127.0.0.1:3000/). Ook het openbare menu gebruikt nu de database en heeft de server nodig.
+
+## Bestandsindeling
+
+De menupagina, de inlogvensters en de opmaak van een gerecht staan in `html/index.html`. De pagina's van de eigenaar, keuken en bezorger staan in `html/eigenaar.html`, `html/keuken.html` en `html/bezorger.html`. De kleuren en afmetingen van alle pagina's staan in `css/style.css`.
+
+De map `js/` bevat de scripts voor de website. In `images/` staat het pictogram voor gerechten zonder foto. De server en de lokale database staan in de hoofdmap.
+
+## Menu beheren
+
+De eigenaar kiest Gerecht toevoegen en vult de naam, categorie, prijs en eventueel een beschrijving in. Met Aanpassen kun je die gegevens later wijzigen. Met Uitzetten verdwijnt een gerecht van de kaart, maar het blijft in het beheer staan. Kies Aanzetten om het weer te tonen.
+
+Bij een gerecht kun je een JPG, PNG of WebP van maximaal 10 MB kiezen. Je ziet eerst een voorbeeld. Na Opslaan staat de foto op het menu. Je kunt later een andere foto kiezen of Foto verwijderen aanvinken. Zonder foto verschijnt het standaardpictogram.
+
+De website bewaart de wijzigingen en de verkleinde foto's in de lokale database. Een open menupagina controleert elke twee seconden of er iets is veranderd.
 
 Zolang er geen eigenaar is, toont de terminal bij het starten ook een privélink. Open die zelf om het eigenaarsaccount te maken. Deel de link niet. Na een herstart werkt alleen de nieuwste link.
 
