@@ -35,3 +35,44 @@ Na het inloggen opent je eigen scherm. Klanten zien het menu op /klant. Op /eige
 De server controleert bij elk bezoek aan een van deze vier adressen je rol. Open je een scherm van een andere rol, dan zie je “Hier mag je niet komen.”
 
 Je blijft na het verversen ingelogd tot je uitlogt of de sessie na 24 uur verloopt. De lokale database bewaart een hash met een eigen willekeurige salt per wachtwoord. De database blijft buiten Git.
+
+## Datamodel
+
+De website bewaart de gegevens in drie tabellen in SQLite. De lijn laat zien hoe een account en de bijbehorende inlogsessies met elkaar verbonden zijn.
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : "heeft"
+    users {
+        INTEGER id PK "Gebruikersnummer"
+        TEXT name "Naam"
+        TEXT email UK "E-mailadres"
+        TEXT role "Klant, eigenaar, keuken of bezorger"
+        TEXT salt "Willekeurige waarde per wachtwoord"
+        BLOB hash "Wachtwoordhash"
+    }
+    sessions {
+        TEXT token PK "Hash van de sessiecode"
+        INTEGER userId FK "Verwijst naar users.id"
+        INTEGER expires "Tijdstip waarop de sessie verloopt"
+    }
+    dishes {
+        INTEGER id PK "Gerechtnummer"
+        TEXT category "Pasta of drinken"
+        TEXT name "Naam"
+        TEXT description "Beschrijving"
+        INTEGER cents "Prijs in centen"
+        INTEGER active "1 is zichtbaar, 0 is verborgen"
+        BLOB photo "Optionele foto"
+        TEXT photoKey UK "Unieke sleutel voor de foto"
+    }
+```
+
+**Gebruikers en sessies**
+Een gebruiker kan nul, een of meerdere sessies hebben. Als Sara op haar telefoon en laptop inlogt, staan er twee sessies met hetzelfde gebruikersnummer. Het veld `sessions.userId` verwijst naar `users.id`.
+
+**Gerechten en groepen**
+Elk gerecht hoort bij een groep. De groep staat in het veld `category` van het gerecht. Zo kan de website alle pasta's bij elkaar tonen. De eigenaar mag gerechten beheren op basis van de rol in het account. De database houdt niet bij wie een gerecht heeft toegevoegd. Daarom staat er geen lijn tussen gebruikers en gerechten.
+
+**Legenda**
+PK is de unieke sleutel van een rij. FK verwijst naar een rij in een andere tabel. UK betekent dat een ingevulde waarde uniek moet zijn.
